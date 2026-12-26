@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Juego de parejas</title>
+<meta name="claude:search" content="Juego de memoria para buscar cartas iguales, pensado para el teléfono. Sube de nivel con más parejas y menos clics diarios.">
+<style>
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);color-scheme:light;--bg:#e7efe9;--ink:#17352b;--back:#1f6f54;--line:#f4c95d;--face:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#10241d;--ink:#e8f2ec;--back:#2b8a69;--face:#e8f2ec}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#10241d;--ink:#e8f2ec;--back:#2b8a69;--face:#e8f2ec}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:ui-rounded,system-ui,sans-serif}
+main{max-width:420px;margin:auto;padding:16px}
+header{display:flex;justify-content:space-between;align-items:baseline}
+h1{margin:0;font-size:1.6rem}
+#clics{font-size:3rem;font-weight:800;font-variant-numeric:tabular-nums}
+#msg{min-height:2.8em;margin:4px 0 12px}
+#mesa{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+button{font:inherit;cursor:pointer;border:0;border-radius:10px}
+.c{aspect-ratio:3/4;font-size:2rem;background:var(--back);box-shadow:inset 0 0 0 3px var(--line);padding:0}
+.c.v{background:var(--face)}
+.c.ok{opacity:.45}
+.b{margin-top:16px;padding:12px 18px;background:var(--line);color:#17352b;font-weight:700}
+.q{background:none;color:inherit;text-decoration:underline;margin-top:16px}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<header><h1 id="nivel"></h1><div><span id="clics"></span> clics hoy</div></header>
+<p id="msg" aria-live="polite"></p>
+<div id="mesa"></div>
+<button class="b" id="sig" hidden>Jugar el siguiente nivel</button>
+<div><button class="q" id="reset">Volver al nivel 1</button></div>
+</main>
+<script>
+const E=['🍎','🐸','🚀','🌵','🎸','🐙','⚽','🍩','🌙','🦊','🔑','🍉','🎲','🐝','⛵','🍄','🎈','🐢'];
+const KEY='parejas-v1';
+const hoy=()=>new Date().toLocaleDateString('sv');
+const parejas=n=>Math.min(4+2*(n-1),18);
+const limite=n=>Math.max(30-2*(n-1),20);
+let s,espera=false,confirmar=false;
+function nuevo(n){
+  const a=E.slice(0,parejas(n)).flatMap(x=>[x,x]);
+  for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
+  return {nivel:n,cartas:a,hechas:[],abierta:null}
+}
+try{s=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!s||!s.cartas)s={...nuevo(1),dia:hoy(),usados:0};
+const guardar=()=>{try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}};
+const dia=()=>{if(s.dia!==hoy()){s.dia=hoy();s.usados=0;guardar()}};
+const $=id=>document.getElementById(id);
+const quedan=()=>Math.max(limite(s.nivel)-s.usados,0);
+const ganado=()=>s.hechas.length===s.cartas.length;
+function pintar(extra=[]){
+  $('nivel').textContent='Nivel '+s.nivel;
+  $('clics').textContent=quedan();
+  $('mesa').replaceChildren(...s.cartas.map((x,i)=>{
+    const b=document.createElement('button'),ok=s.hechas.includes(i),v=ok||s.abierta===i||extra.includes(i);
+    b.className='c'+(v?' v':'')+(ok?' ok':'');
+    b.textContent=v?x:'';
+    b.setAttribute('aria-label',v?x:'Carta '+(i+1)+' boca abajo');
+    b.onclick=()=>tocar(i);
+    return b
+  }));
+  $('sig').hidden=!ganado();
+  $('msg').textContent=ganado()?'¡Nivel completado! El siguiente es más difícil.':
+    quedan()===0?'Se acabaron los clics de hoy. Tu tablero queda guardado, vuelve mañana.':
+    'Toca dos cartas y busca las iguales. Cada carta que volteas gasta un clic.';
+}
+function tocar(i){
+  dia();
+  if(espera||s.hechas.includes(i)||s.abierta===i)return;
+  if(!quedan())return pintar();
+  s.usados++;
+  const a=s.abierta;
+  if(a===null){s.abierta=i;guardar();return pintar()}
+  s.abierta=null;
+  if(s.cartas[a]===s.cartas[i]){s.hechas.push(a,i);guardar();return pintar()}
+  guardar();espera=true;pintar([a,i]);
+  setTimeout(()=>{espera=false;pintar()},800);
+}
+$('sig').onclick=()=>{Object.assign(s,nuevo(s.nivel+1));guardar();pintar()};
+$('reset').onclick=()=>{
+  if(!confirmar){confirmar=true;$('reset').textContent='Toca otra vez para borrar tu progreso';return}
+  confirmar=false;$('reset').textContent='Volver al nivel 1';
+  Object.assign(s,nuevo(1));guardar();pintar()
+};
+document.addEventListener('visibilitychange',()=>{dia();pintar()});
+dia();guardar();pintar();
+</script>
+</body>
+</html>
